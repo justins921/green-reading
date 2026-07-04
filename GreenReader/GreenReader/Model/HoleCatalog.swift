@@ -26,10 +26,12 @@ final class HoleCatalog {
 
     func green(for hole: Int) -> GreenData {
         if let cached = cache[hole] { return cached }
-        let data = GreenData.load(named: Self.resourceName(for: hole)) ?? {
+        let raw = GreenData.load(named: Self.resourceName(for: hole)) ?? {
             synthetic.insert(hole)
             return Self.syntheticGreen(hole: hole)
         }()
+        // Repair extraction holes once, then cache the solid surface.
+        let data = raw.cleaned()
         cache[hole] = data
         return data
     }

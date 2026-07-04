@@ -141,4 +141,93 @@ struct GreenData: Decodable {
         let m = sqrt(v.x * v.x + v.y * v.y)
         return m > 1e-6 ? v / m : [0, 0]
     }
+
+    // MARK: - Mask repair
+    //
+    // The GHIN extraction leaves the surface pockmarked: a regular lattice of
+    // unmasked cells plus some larger enclosed voids, all carrying a sentinel
+    // elevation well below the green. Rendered raw, that's a moth-eaten surface
+    // full of holes. `cleaned()` fills the interior (never removing an
+    // originally-masked cell) and inpaints the filled cells' elevations from
+    // their masked neighbors so the surface reads solid and smooth.
+
+    func cleaned() -> GreenData {
+        let W = gridWidth, H = gridHeight, n = W * H
+        var mask = self.mask
+
+        @inline(__always) func at(_ m: [Int], _ x: Int, _ y: Int) -> Int {
+            (x >= 0 && x < W && y >= 0 && y < H) ? m[y * W + x] : 0
+        }
+
+        // 1. Majority fill to stability: an unmasked cell with ≥5 of its 8
+        //    neighbors masked becomes masked. Fills the lattice/thin channels.
+        var changed = true, passes = 0
+        while changed && passes < 60 {
+            changed = false; passes += 1
+            var next = mask
+            for y in 0..<H {
+                for x in 0..<W where mask[y * W + x] == 0 {
+                    var c = 0
+                    for dy in -1...1 {
+                        for dx in -1...1 where dx != 0 || dy != 0 { c += at(mask, x + dx, y + dy) }
+                    }
+                    if c >= 5 { next[y * W + x] = 1; changed = true }
+                }
+            }
+            mask = next
+        }
+
+        // 2. Fill enclosed voids: flood "outside" from the border through
+        //    unmasked cells; any unmasked cell never reached is interior.
+        var exterior = [Bool](repeating: false, count: n)
+        var stack: [Int] = []
+        @inline(__always) func seed(_ x: Int, _ y: Int) {
+            let i = y * W + x
+            if mask[i] == 0 && !exterior[i] { exterior[i] = true; stack.append(i) }
+        }
+        for x in 0..<W { seed(x, 0); seed(x, H - 1) }
+        for y in 0..<H { seed(0, y); seed(W - 1, y) }
+        while let i = stack.popLast() {
+            let x = i % W, y = i / W
+            for (dx, dy) in [(1, 0), (-1, 0), (0, 1), (0, -1)] {
+                let nx = x + dx, ny = y + dy
+                guard nx >= 0, nx < W, ny >= 0, ny < H else { continue }
+                let j = ny * W + nx
+                if mask[j] == 0 && !exterior[j] { exterior[j] = true; stack.append(j) }
+            }
+        }
+        for i in 0..<n where mask[i] == 0 && !exterior[i] { mask[i] = 1 }
+
+        // 3. Inpaint elevations for newly-filled cells: BFS diffusion outward
+        //    from the originally-masked region (one ring of averaging per pass).
+        var elev = elevationsMeters
+        var known = self.mask.map { $0 == 1 }
+        var remaining = (0..<n).filter { mask[$0] == 1 && !known[$0] }
+        var diffusePass = 0
+        while !remaining.isEmpty && diffusePass < 300 {
+            diffusePass += 1
+            var still: [Int] = []
+            var resolved: [(Int, Float)] = []
+            for i in remaining {
+                let x = i % W, y = i / W
+                var sum: Float = 0; var cnt = 0
+                for dy in -1...1 {
+                    for dx in -1...1 where dx != 0 || dy != 0 {
+                        let nx = x + dx, ny = y + dy
+                        if nx >= 0, nx < W, ny >= 0, ny < H, known[ny * W + nx] {
+                            sum += elev[ny * W + nx]; cnt += 1
+                        }
+                    }
+                }
+                if cnt > 0 { resolved.append((i, sum / Float(cnt))) } else { still.append(i) }
+            }
+            if resolved.isEmpty { break }   // no progress; leave the rest as-is
+            for (i, v) in resolved { elev[i] = v; known[i] = true }
+            remaining = still
+        }
+
+        return GreenData(format: format, course: course, hole: hole,
+                         gridWidth: W, gridHeight: H, cellSizeMeters: cellSizeMeters,
+                         elevationsMeters: elev, mask: mask, stats: stats)
+    }
 }
