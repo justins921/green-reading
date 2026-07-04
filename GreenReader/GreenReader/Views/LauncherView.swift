@@ -19,11 +19,11 @@ struct LauncherView: View {
 
         NavigationStack {
             Form {
+                spaceSection            // Show / Hide green — kept at the top
                 holeSection(model: $model)
                 displaySection(model: $model)
                 overlaySection(model: $model)
                 legendSection
-                spaceSection
             }
             .navigationTitle("Green Reader")
         }
