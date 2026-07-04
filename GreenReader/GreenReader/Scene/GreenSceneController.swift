@@ -102,12 +102,15 @@ final class GreenSceneController {
         guard currentHole != hole, let anchor = rootAnchor else { return }
 
         greenModel?.removeFromParent()
-        let model = modelCache[hole] ?? {
+        let model: ModelEntity
+        if let cached = modelCache[hole] {
+            model = cached
+        } else {
             let g = HoleCatalog.shared.green(for: hole)
-            let m = GreenBuilder.makeModel(from: g)
-            modelCache[hole] = m
-            return m
-        }()
+            model = GreenBuilder.makeModel(from: g)
+            modelCache[hole] = model
+            attachCollision(to: model, from: g)   // async; taps land once ready
+        }
         anchor.addChild(model)
         greenModel = model
 
@@ -120,6 +123,17 @@ final class GreenSceneController {
         ballArrow.removeFromParent()
         currentHole = hole
         lastGridHole = nil // grid must rebuild for the new surface
+    }
+
+    /// Generate the static-mesh collider off the main actor, then attach it.
+    /// Runs on the MainActor (inherited by `Task`), so the entity mutation is
+    /// safe; taps become active a moment after the green first appears.
+    private func attachCollision(to model: ModelEntity, from g: GreenData) {
+        Task { [weak model] in
+            guard let model,
+                  let shape = try? await GreenBuilder.staticMeshShape(from: g) else { return }
+            model.components.set(CollisionComponent(shapes: [shape]))
+        }
     }
 
     private func applyTransforms(appModel: AppModel) {

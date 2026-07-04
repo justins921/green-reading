@@ -25,7 +25,7 @@ enum GreenBuilder {
     // MARK: - Mesh
 
     static func mesh(from g: GreenData) throws -> MeshResource {
-        let W = g.gridWidth, H = g.gridHeight, cell = g.cellSizeMeters
+        let W = g.gridWidth, H = g.gridHeight
 
         var positions: [SIMD3<Float>] = []
         var uvs: [SIMD2<Float>] = []
@@ -139,12 +139,18 @@ enum GreenBuilder {
         entity.name = "green-\(g.course)-\(g.hole)"
         entity.components.set(GreenSurfaceTag())
         entity.components.set(InputTargetComponent())
-
-        let geo = collisionGeometry(from: g)
-        if !geo.faces.isEmpty {
-            let shape = ShapeResource.generateStaticMesh(positions: geo.positions, faceIndices: geo.faces)
-            entity.components.set(CollisionComponent(shapes: [shape]))
-        }
+        // Collision (needed for taps) is attached separately via
+        // `staticMeshShape` because that generator is async on this SDK.
         return entity
+    }
+
+    /// The exact surface collider, matching the rendered (masked) triangles.
+    /// `generateStaticMesh` is `async throws` on visionOS 2+, so callers await
+    /// this and set the `CollisionComponent` when it resolves.
+    static func staticMeshShape(from g: GreenData) async throws -> ShapeResource? {
+        let geo = collisionGeometry(from: g)
+        guard !geo.faces.isEmpty else { return nil }
+        return try await ShapeResource.generateStaticMesh(positions: geo.positions,
+                                                          faceIndices: geo.faces)
     }
 }
