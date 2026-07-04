@@ -29,6 +29,14 @@ enum ScaleMode: String, CaseIterable, Identifiable {
     static let exaggerationRange: ClosedRange<Float> = 1.0...4.0
 }
 
+enum SurfaceStyle: String, CaseIterable, Identifiable {
+    case slope
+    case grass
+
+    var id: String { rawValue }
+    var title: String { self == .slope ? "Slope heatmap" : "Realistic grass" }
+}
+
 /// A single computed putt read for the readout panel.
 struct PuttRead: Equatable {
     var slopePercent: Float
@@ -51,6 +59,7 @@ final class AppModel {
     var showFallLineGrid: Bool
     var showContours: Bool
     var useFloorAnchor: Bool
+    var surfaceStyle: SurfaceStyle
 
     // Placement (grid coords on the current green)
     var pinGrid: (x: Int, y: Int)?
@@ -67,6 +76,7 @@ final class AppModel {
         showFallLineGrid = Defaults.fallLineGrid
         showContours = Defaults.contours
         useFloorAnchor = Defaults.floorAnchor
+        surfaceStyle = SurfaceStyle(rawValue: Defaults.surfaceStyle) ?? .slope
     }
 
     func resetPlacements() {
@@ -83,6 +93,7 @@ final class AppModel {
         Defaults.fallLineGrid = showFallLineGrid
         Defaults.contours = showContours
         Defaults.floorAnchor = useFloorAnchor
+        Defaults.surfaceStyle = surfaceStyle.rawValue
     }
 }
 
@@ -114,5 +125,9 @@ private enum Defaults {
     static var floorAnchor: Bool {
         get { d.object(forKey: "floorAnchor") as? Bool ?? true }
         set { d.set(newValue, forKey: "floorAnchor") }
+    }
+    static var surfaceStyle: String {
+        get { d.string(forKey: "surfaceStyle") ?? SurfaceStyle.slope.rawValue }
+        set { d.set(newValue, forKey: "surfaceStyle") }
     }
 }

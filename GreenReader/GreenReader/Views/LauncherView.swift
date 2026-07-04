@@ -39,6 +39,7 @@ struct LauncherView: View {
         .onChange(of: appModel.showFallLineGrid) { appModel.persist() }
         .onChange(of: appModel.showContours) { appModel.persist() }
         .onChange(of: appModel.useFloorAnchor) { appModel.persist() }
+        .onChange(of: appModel.surfaceStyle) { appModel.persist() }
     }
 
     // MARK: - Hole picker
@@ -74,6 +75,11 @@ struct LauncherView: View {
         Section("Display") {
             Picker("Scale", selection: model.scaleMode) {
                 ForEach(ScaleMode.allCases) { m in Text(m.title).tag(m) }
+            }
+            .pickerStyle(.segmented)
+
+            Picker("Surface", selection: model.surfaceStyle) {
+                ForEach(SurfaceStyle.allCases) { s in Text(s.title).tag(s) }
             }
             .pickerStyle(.segmented)
 

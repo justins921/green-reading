@@ -47,6 +47,8 @@ final class GreenSceneController {
     private var lastFloorAnchor: Bool?
     private var lastGridHole: Int?
     private var lastContours: Bool?
+    private var lastStyle: SurfaceStyle?
+    private var lastTextureHole: Int?
 
     private var s: Float = 1        // current uniform scale
     private var exagg: Float = 1    // current vertical exaggeration
@@ -150,16 +152,18 @@ final class GreenSceneController {
     }
 
     private func applyTexture(appModel: AppModel) {
-        guard lastContours != appModel.showContours, let model = greenModel else { return }
+        guard let model = greenModel else { return }
+        // Rebuild the material only when style / contours / hole changed.
+        guard lastContours != appModel.showContours
+                || lastStyle != appModel.surfaceStyle
+                || lastTextureHole != appModel.selectedHole else { return }
         let g = HoleCatalog.shared.green(for: appModel.selectedHole)
-        if let tex = try? GreenBuilder.slopeTexture(from: g, contours: appModel.showContours) {
-            var mat = PhysicallyBasedMaterial()
-            mat.baseColor = .init(texture: .init(tex))
-            mat.roughness = 0.9
-            mat.metallic = 0.0
-            model.model?.materials = [mat]
-        }
+        model.model?.materials = [GreenBuilder.material(for: g,
+                                                        style: appModel.surfaceStyle,
+                                                        contours: appModel.showContours)]
         lastContours = appModel.showContours
+        lastStyle = appModel.surfaceStyle
+        lastTextureHole = appModel.selectedHole
     }
 
     // MARK: - Counter scaling
