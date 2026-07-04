@@ -19,7 +19,7 @@ struct GreenReaderApp: App {
         GreenSurfaceTag.registerComponent()
     }
 
-    var body: some Scene {
+    var body: some SwiftUI.Scene {
         WindowGroup {
             LauncherView()
                 .environment(appModel)
